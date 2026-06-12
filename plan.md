@@ -38,13 +38,15 @@
 
 ```
 사이드바
-├── 1. 대시보드          (5)
-├── 2. 시장 분석         (5)
-├── 3. AI 도구           (5)
-├── 4. 트레이딩          (5)
-├── 5. 포트폴리오        (5)
-└── 6. 설정              (5)
+├── 1. 대시보드          (5)  [LayoutDashboard]
+├── 2. 시장 분석         (5)  [LineChart]
+├── 3. AI 도구           (5)  [Sparkles]
+├── 4. 트레이딩          (5)  [ArrowLeftRight]
+├── 5. 포트폴리오        (5)  [PieChart]
+└── 6. 설정              (5)  [Settings]
 ```
+
+각 **메인 메뉴(그룹) 헤더**에는 주제에 맞는 아이콘을 반드시 표시한다. 하위 메뉴(30개)에도 카탈로그에 정의된 아이콘을 함께 노출한다. 아이콘 상세는 [§2.3](#23-메뉴-아이콘-lucide-react) 참고.
 
 ### 2.2 전체 메뉴 목록
 
@@ -107,6 +109,111 @@
 | `settings-sidebar`       | 사이드바 커스터마이징 | `/settings/sidebar`       | 메뉴 순서·표시 설정  |
 | `settings-theme`         | 테마 설정             | `/settings/theme`         | 라이트/다크 모드     |
 | `settings-api`           | API 연동              | `/settings/api`           | 증권사·데이터 API 키 |
+
+### 2.3 메뉴 아이콘 (lucide-react)
+
+#### 라이브러리 선택
+
+| 항목 | 내용 |
+| ---- | ---- |
+| 라이브러리 | [`lucide-react`](https://lucide.dev/) |
+| 선택 이유 | React 생태계에서 널리 쓰이며, tree-shaking 지원·일관된 stroke 스타일·아이콘 수가 풍부하고 접근성 속성(`aria-hidden` 등) 적용이 쉬움 |
+| 설치 | `pnpm add lucide-react` |
+
+카탈로그의 `icon` 필드에는 Lucide **컴포넌트 이름**(PascalCase 문자열)을 저장하고, 렌더 시 `iconMap`으로 실제 컴포넌트에 매핑한다.
+
+#### 메인 메뉴(그룹) 아이콘 — 필수
+
+6개 메인 메뉴 각각에 **의미가 바로 전달되는** 아이콘을 지정한다. 사이드바 접힘(64px) 상태에서는 메인 메뉴·하위 메뉴 모두 **아이콘만** 보이므로, 그룹 헤더 아이콘은 탐색의 1차 단서가 된다.
+
+| 그룹 ID | 라벨 | Lucide 아이콘 | 선정 근거 |
+| ------- | ---- | ------------- | --------- |
+| `dashboard` | 대시보드 | `LayoutDashboard` | 요약·위젯이 모인 홈 화면 |
+| `market` | 시장 분석 | `LineChart` | 시장·차트 분석 |
+| `ai` | AI 도구 | `Sparkles` | AI·자동화·인사이트 |
+| `trading` | 트레이딩 | `ArrowLeftRight` | 매매·주문·체결 |
+| `portfolio` | 포트폴리오 | `PieChart` | 자산 구성·비중 |
+| `settings` | 설정 | `Settings` | 계정·환경 설정 (관습적) |
+
+#### 하위 메뉴 아이콘 — 권장 (카탈로그에 함께 정의)
+
+하위 30개 항목도 동일 라이브러리로 아이콘을 지정한다. 커스터마이징 드로어·접힌 사이드바에서 라벨과 함께 식별성을 높인다.
+
+| 그룹 | ID | Lucide 아이콘 |
+| ---- | -- | ------------- |
+| 대시보드 | `dashboard-overview` | `LayoutGrid` |
+| | `dashboard-realtime` | `Activity` |
+| | `dashboard-indices` | `BarChart3` |
+| | `dashboard-ai-brief` | `FileText` |
+| | `dashboard-alerts` | `Bell` |
+| 시장 분석 | `market-domestic` | `Landmark` |
+| | `market-global` | `Globe` |
+| | `market-sector` | `Layers` |
+| | `market-technical` | `ChartCandlestick` |
+| | `market-news` | `Newspaper` |
+| AI 도구 | `ai-recommend` | `Star` |
+| | `ai-sentiment` | `MessageSquareHeart` |
+| | `ai-forecast` | `TrendingUp` |
+| | `ai-assistant` | `Bot` |
+| | `ai-report` | `FileOutput` |
+| 트레이딩 | `trading-order` | `ShoppingCart` |
+| | `trading-history` | `History` |
+| | `trading-watchlist` | `Eye` |
+| | `trading-screener` | `Filter` |
+| | `trading-paper` | `GraduationCap` |
+| 포트폴리오 | `portfolio-holdings` | `Wallet` |
+| | `portfolio-performance` | `AreaChart` |
+| | `portfolio-rebalance` | `Scale` |
+| | `portfolio-dividend` | `CalendarDays` |
+| | `portfolio-tax` | `Receipt` |
+| 설정 | `settings-account` | `User` |
+| | `settings-notifications` | `BellRing` |
+| | `settings-sidebar` | `PanelLeft` |
+| | `settings-theme` | `Palette` |
+| | `settings-api` | `Plug` |
+
+> Lucide 버전에 따라 아이콘 이름이 다를 수 있다(예: `ChartCandlestick`). 구현 시 공식 목록을 확인하고, 없으면 `iconMap`에 의미상 동등한 fallback을 둔다.
+
+#### UI 적용 규칙
+
+| 규칙 | 값 / 설명 |
+| ---- | --------- |
+| 기본 크기 | `size={18}` (그룹 헤더·하위 항목 공통) |
+| strokeWidth | `1.75` (사이드바 밀도에 맞게 통일) |
+| 색상 | 기본 `text-muted-foreground`, 활성 항목 `text-primary`, 그룹 헤더 `text-foreground` |
+| 장식 vs 의미 | 네비게이션 링크 옆 아이콘은 **의미 전달** 목적 → `aria-hidden="true"` (라벨·`aria-current`가 주 정보) |
+| 접힌 사이드바 | 아이콘만 표시, `Tooltip`으로 라벨 제공 |
+| 커스터마이징 | 아이콘은 카탈로그 고정 — 사용자가 변경 불가 ([§3.2](#32-사용자가-할-수-없는-것-의도적-제한) 참고) |
+
+#### 구현 패턴 (참고)
+
+```ts
+// lib/menu/iconMap.ts
+import {
+  LayoutDashboard,
+  LineChart,
+  Sparkles,
+  // ...
+  type LucideIcon,
+} from "lucide-react";
+
+export const menuIconMap = {
+  LayoutDashboard,
+  LineChart,
+  Sparkles,
+  // ...
+} satisfies Record<string, LucideIcon>;
+
+export function resolveMenuIcon(name: string): LucideIcon {
+  return menuIconMap[name] ?? LayoutGrid; // 알 수 없는 이름 fallback
+}
+```
+
+```tsx
+// SidebarGroup / SidebarItem
+const Icon = resolveMenuIcon(group.icon);
+<Icon size={18} strokeWidth={1.75} aria-hidden className="shrink-0" />
+```
 
 ---
 
@@ -177,13 +284,13 @@ interface MenuItem {
   label: string;
   path: string;
   description?: string;
-  icon: string; // lucide 아이콘 이름 또는 SVG 키
+  icon: string; // Lucide 컴포넌트 이름 (PascalCase), 예: 'LayoutGrid'
 }
 
 interface MenuGroup {
   id: MenuGroupId;
   label: string;
-  icon: string;
+  icon: string; // 메인 메뉴 헤더 아이콘, 예: 'LayoutDashboard'
   itemIds: MenuItemId[]; // 기본 순서 (5개)
 }
 
@@ -343,8 +450,9 @@ function createDefaultPreferences(catalog: MenuCatalog): UserMenuPreferences {
 | --------------- | ---------------------------------------- |
 | `SidebarShell`  | 접기/펼치기, 반응형 래퍼                 |
 | `SidebarBrand`  | 로고 "AI Stock"                          |
-| `SidebarGroup`  | 메인 메뉴 헤더 + 하위 `SidebarItem` 목록 |
-| `SidebarItem`   | 링크, 활성 상태, 아이콘+라벨             |
+| `SidebarGroup`  | 메인 메뉴 헤더(그룹 아이콘 + 라벨) + 하위 `SidebarItem` 목록 |
+| `SidebarItem`   | 링크, 활성 상태, 하위 메뉴 아이콘 + 라벨   |
+| `MenuIcon`      | `resolveMenuIcon` 래퍼, 크기·stroke 통일   |
 | `SidebarFooter` | "메뉴 편집" 버튼, 접기 토글              |
 
 ### 6.3 커스터마이징 드로어
@@ -368,7 +476,7 @@ function createDefaultPreferences(catalog: MenuCatalog): UserMenuPreferences {
 
 - **테마**: 다크 모드 기본 (금융 터미널 느낌), 라이트 토글은 `settings-theme`과 연동 예정
 - **컬러**: 배경 `#0f1419`, 강조 `#3b82f6` (AI), 상승 `#22c55e`, 하락 `#ef4444`
-- **아이콘**: `lucide-react` (차트, 뇌, 설정 등)
+- **아이콘**: `lucide-react` — 메인 6개·하위 30개 매핑은 [§2.3](#23-메뉴-아이콘-lucide-react) 표 준수
 
 ---
 
@@ -380,7 +488,7 @@ function createDefaultPreferences(catalog: MenuCatalog): UserMenuPreferences {
 | 스타일 | Tailwind CSS v4            | 유틸리티 우선, `cn()` 병합       |
 | 라우팅 | react-router-dom v7        | 30개 플레이스홀더 라우트         |
 | DnD    | @dnd-kit                   | 정렬 UX                          |
-| 아이콘 | lucide-react               |                                  |
+| 아이콘 | lucide-react               | 메인·하위 메뉴 아이콘, tree-shaking |
 | 상태   | React Context + useReducer | 외부 상태 라이브러리 불필요      |
 | 저장   | localStorage               |                                  |
 | 테스트 | Vitest                     | `resolve`, `storage` 단위 테스트 |
@@ -401,7 +509,8 @@ custom-sidebar/
 │   ├── lib/
 │   │   ├── cn.ts
 │   │   └── menu/
-│   │       ├── catalog.ts
+│   │       ├── catalog.ts      (30개 + 그룹/항목 icon 필드)
+│   │       ├── iconMap.ts      (Lucide 컴포넌트 매핑)
 │   │       ├── types.ts
 │   │       ├── resolve.ts
 │   │       ├── storage.ts
@@ -482,7 +591,7 @@ interface MenuPreferencesContextValue {
 | 단계 | 작업                            | 산출물          |
 | ---- | ------------------------------- | --------------- |
 | 1    | TypeScript·Tailwind·Router 설정 | 빌드 환경       |
-| 2    | `catalog.ts` + `types.ts`       | 30개 메뉴 상수  |
+| 2    | `catalog.ts` + `iconMap.ts` + `types.ts` | 30개 메뉴·아이콘 상수 |
 | 3    | `resolve.ts` + 단위 테스트      | 병합 로직 검증  |
 | 4    | `storage.ts` + Context          | 영속화          |
 | 5    | `Sidebar` 읽기 전용 UI          | 네비게이션 동작 |
@@ -504,6 +613,8 @@ interface MenuPreferencesContextValue {
 | 영속화            | localStorage   | 서버 없는 SPA에 적합                       |
 | 편집 UI           | 드로어 방식    | 접근성·모바일 대응                         |
 | 최소 표시 항목    | 1개            | 빈 네비게이션 방지                         |
+| 아이콘 라이브러리 | lucide-react   | React 생태계 표준, stroke 일관성           |
+| 메인 메뉴 아이콘  | 6개 고정 매핑  | §2.3 표 — 접힌 사이드바 탐색성             |
 
 ### 12.2 구현 전 확인이 필요한 사항 (선택)
 
@@ -518,6 +629,8 @@ interface MenuPreferencesContextValue {
 ## 13. 성공 기준 (Acceptance Criteria)
 
 - [ ] 기본 상태에서 6개 메인 메뉴, 총 30개 하위 메뉴가 보인다.
+- [ ] 6개 메인 메뉴 헤더에 §2.3에 정의된 Lucide 아이콘이 표시된다.
+- [ ] 사이드바 접힘 상태에서도 아이콘으로 메뉴를 구분할 수 있다 (툴팁 포함).
 - [ ] 사용자가 하위 메뉴를 숨기면 사이드바에서 즉시 사라진다.
 - [ ] 사용자가 드래그로 그룹 순서·항목 순서를 변경할 수 있다.
 - [ ] 설정은 새로고침 후에도 유지된다.
@@ -527,4 +640,4 @@ interface MenuPreferencesContextValue {
 
 ---
 
-_문서 버전: 1.0 · 작성일: 2026-06-15_
+_문서 버전: 1.1 · 작성일: 2026-06-15 · 변경: §2.3 메뉴 아이콘(lucide-react) 추가_
