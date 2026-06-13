@@ -19,7 +19,7 @@
 | 1   | 트레이더가 자주 쓰는 메뉴만 빠르게 접근 | 불필요한 메뉴를 숨기고 상단에 자주 쓰는 항목 배치       |
 | 2   | 신규 사용자가 기본 레이아웃으로 시작    | 6개 그룹 × 5개 항목 기본 구성이 처음부터 보임           |
 | 3   | 사용자가 설정을 실수로 망가뜨림         | "기본값으로 초기화" 한 번에 복원                        |
-| 4   | 모바일·좁은 화면                        | 사이드바 접기/펼치기, 커스터마이징은 설정 패널에서 수행 |
+| 4   | 모바일·좁은 화면                        | 사이드바 접기/펼치기, 커스터마이징은 **드로어**에서 수행 |
 
 ### 1.2 비목표 (Out of Scope)
 
@@ -27,6 +27,9 @@
 - 다중 사용자·서버 동기화 (로컬 `localStorage`만 사용)
 - 다국어(i18n) 지원
 - 메인 메뉴 그룹 수·그룹당 항목 수의 동적 추가/삭제 (카탈로그 30개 고정)
+- **라이트 모드·테마 전환 UI** (v1은 다크 모드만)
+- **커스터마이징 전용 설정 페이지** (v1은 드로어만)
+- **JS/TS 혼용** (`allowJs` 점진 도입 없이 TypeScript 일괄 전환)
 
 ---
 
@@ -106,8 +109,8 @@
 | ------------------------ | --------------------- | ------------------------- | -------------------- |
 | `settings-account`       | 계정 설정             | `/settings/account`       | 프로필·보안          |
 | `settings-notifications` | 알림 설정             | `/settings/notifications` | 푸시·이메일 알림     |
-| `settings-sidebar`       | 사이드바 커스터마이징 | `/settings/sidebar`       | 메뉴 순서·표시 설정  |
-| `settings-theme`         | 테마 설정             | `/settings/theme`         | 라이트/다크 모드     |
+| `settings-sidebar`       | 사이드바 커스터마이징 | `/settings/sidebar`       | 플레이스홀더 페이지 (실제 편집은 드로어, [§3.3](#33-커스터마이징-ux-흐름)) |
+| `settings-theme`         | 테마 설정             | `/settings/theme`         | 플레이스홀더 페이지 (v1 테마 전환 미구현) |
 | `settings-api`           | API 연동              | `/settings/api`           | 증권사·데이터 API 키 |
 
 ### 2.3 메뉴 아이콘 (lucide-react)
@@ -240,27 +243,38 @@ const Icon = resolveMenuIcon(group.icon);
 
 ### 3.3 커스터마이징 UX 흐름
 
+**확정**: 커스터마이징 진입점은 **우측 드로어(`SidebarCustomizeDrawer`) 단일**이다. 별도 설정 페이지·인라인 편집 모드는 v1에서 구현하지 않는다.
+
 ```mermaid
 flowchart LR
-  A[사이드바] -->|설정 아이콘 또는 settings-sidebar| B[커스터마이징 패널]
+  A[사이드바] -->|하단 메뉴 편집 버튼| B[커스터마이징 드로어]
   B --> C{변경}
   C -->|드래그| D[순서 변경]
   C -->|토글| E[표시/숨김]
   C -->|초기화| F[기본값 복원]
-  D --> G[미리보기 반영]
+  D --> G[드로어 내 미리보기]
   E --> G
   G -->|저장| H[localStorage]
   G -->|취소| A
 ```
 
-**커스터마이징 패널**은 다음 두 가지 UI 중 하나로 구현한다 (구현 시 택 1).
+#### 진입점 (v1)
 
-| 옵션                       | 설명                                                           | 장점                        | 단점                      |
-| -------------------------- | -------------------------------------------------------------- | --------------------------- | ------------------------- |
-| A. 인라인 편집 모드        | 사이드바가 편집 모드로 전환, 항목에 드래그 핸들·눈 아이콘 표시 | 맥락 유지, 직관적           | 좁은 화면에서 조작 어려움 |
-| B. 별도 설정 페이지/드로어 | `settings-sidebar` 또는 우측 드로어에서 2열 리스트 편집        | 넓은 조작 공간, 접근성 좋음 | 사이드바와 분리된 느낌    |
+| 진입점 | 동작 |
+| ------ | ---- |
+| 사이드바 하단 **「메뉴 편집」** 버튼 | `SidebarCustomizeDrawer` 열기 (유일한 편집 진입점) |
+| `/settings/sidebar` 라우트 | 일반 플레이스홀더 페이지만 렌더 (드로어 자동 오픈 **하지 않음**) |
 
-**권장**: 옵션 B(드로어)를 기본으로, 사이드바 하단에 "메뉴 편집" 진입점 제공.
+> 카탈로그의 `settings-sidebar` 메뉴 항목은 네비게이션 일관성을 위해 유지하되, **실제 커스터마이징 UX는 드로어에만** 구현한다.
+
+#### 드로어 UI 요약
+
+- 화면 우측에서 슬라이드 인 (`position: fixed`, 너비 ~360px)
+- **표시 중** / **숨김** 탭 또는 단일 리스트 + 눈 아이콘 토글
+- 각 행: 드래그 핸들 · 아이콘 · 라벨 · 그룹 뱃지 · 표시 토글
+- 그룹 단위 아코디언으로 6개 섹션
+- 하단: `취소` | `저장` | `기본값으로 초기화`
+- 저장 시 `preferences` 갱신 + `localStorage` 동기화 + 드로어 닫기
 
 ### 3.4 표시 규칙
 
@@ -406,7 +420,8 @@ function createDefaultPreferences(catalog: MenuCatalog): UserMenuPreferences {
 /                          → /dashboard 리다이렉트
 /dashboard, /dashboard/*   → DashboardPlaceholder
 /market/*, /ai/*, ...      → 동일 패턴
-/settings/sidebar          → 커스터마이징 UI (또는 드로어와 공유)
+/settings/sidebar          → MenuPlaceholderPage (드로어와 별도, 자동 오픈 없음)
+/settings/theme            → MenuPlaceholderPage (테마 전환 UI 없음, v1)
 ```
 
 숨긴 메뉴의 URL로 직접 접근 시: 페이지는 렌더링하되, 사이드바에는 해당 항목 미표시 (북마크 호환).
@@ -457,12 +472,7 @@ function createDefaultPreferences(catalog: MenuCatalog): UserMenuPreferences {
 
 ### 6.3 커스터마이징 드로어
 
-- **표시 중** / **숨김** 탭 또는 단일 리스트 + 눈 아이콘 토글
-- 각 행: 드래그 핸들 · 아이콘 · 라벨 · 그룹 뱃지 · 표시 토글
-- 그룹 단위 아코디언으로 6개 섹션
-- 하단: `취소` | `저장` | `기본값으로 초기화`
-
-저장 시 `preferences` 갱신 + `localStorage` 동기화 + 드로어 닫기.
+[§3.3](#33-커스터마이징-ux-흐름)에 정의된 **유일한** 커스터마이징 UI. 별도 `/settings/sidebar` 페이지는 제공하지 않는다.
 
 ### 6.4 접근성
 
@@ -474,8 +484,20 @@ function createDefaultPreferences(catalog: MenuCatalog): UserMenuPreferences {
 
 ### 6.5 비주얼 톤
 
-- **테마**: 다크 모드 기본 (금융 터미널 느낌), 라이트 토글은 `settings-theme`과 연동 예정
-- **컬러**: 배경 `#0f1419`, 강조 `#3b82f6` (AI), 상승 `#22c55e`, 하락 `#ef4444`
+**확정**: v1은 **다크 모드만** 지원한다. 라이트 모드·`prefers-color-scheme` 연동·테마 토글 UI는 구현하지 않는다.
+
+| 토큰 | 값 | 용도 |
+| ---- | -- | ---- |
+| 배경 | `#0f1419` | 앱·사이드바 기본 배경 |
+| 표면 | `#1a1f26` | 카드·드로어 패널 |
+| 전경 | `#e7e9ea` | 기본 텍스트 |
+| muted | `#8b98a5` | 보조 텍스트·비활성 아이콘 |
+| primary | `#3b82f6` | 활성 메뉴·AI 강조 |
+| 상승 | `#22c55e` | 주식 상승 (플레이스홀더용) |
+| 하락 | `#ef4444` | 주식 하락 (플레이스홀더용) |
+
+- **적용 방식**: `index.css`에 다크 팔레트 CSS 변수를 **고정** 정의. `dark:` 변형·`.light` 클래스·테마 Context **미사용**
+- **`settings-theme` 메뉴**: 카탈로그·라우트는 유지하나 "준비 중" 플레이스홀더만 표시
 - **아이콘**: `lucide-react` — 메인 6개·하위 30개 매핑은 [§2.3](#23-메뉴-아이콘-lucide-react) 표 준수
 
 ---
@@ -484,16 +506,29 @@ function createDefaultPreferences(catalog: MenuCatalog): UserMenuPreferences {
 
 | 영역   | 선택                       | 비고                             |
 | ------ | -------------------------- | -------------------------------- |
-| 언어   | TypeScript                 | 타입 안전한 카탈로그·설정        |
-| 스타일 | Tailwind CSS v4            | 유틸리티 우선, `cn()` 병합       |
+| 언어   | **TypeScript (일괄 전환)** | `.jsx` → `.tsx`, strict mode     |
+| 스타일 | Tailwind CSS v4            | 다크 팔레트 고정, `cn()` 병합    |
 | 라우팅 | react-router-dom v7        | 30개 플레이스홀더 라우트         |
-| DnD    | @dnd-kit                   | 정렬 UX                          |
+| DnD    | @dnd-kit                   | 드로어 내 정렬 UX                |
 | 아이콘 | lucide-react               | 메인·하위 메뉴 아이콘, tree-shaking |
 | 상태   | React Context + useReducer | 외부 상태 라이브러리 불필요      |
 | 저장   | localStorage               |                                  |
 | 테스트 | Vitest                     | `resolve`, `storage` 단위 테스트 |
 
-현재 프로젝트는 JSX만 사용 중이므로, 구현 단계에서 **TypeScript 템플릿으로 전환**하거나 `allowJs`로 점진 도입한다.
+### 7.1 TypeScript 일괄 전환 (확정)
+
+현재 Vite + JSX 템플릿을 구현 1단계에서 **한 번에** TypeScript로 전환한다. `allowJs` 혼용은 하지 않는다.
+
+| 작업 | 내용 |
+| ---- | ---- |
+| 의존성 | `typescript`, `@types/node` (dev) 추가 — React 타입은 이미 포함 |
+| 설정 | `tsconfig.json`, `tsconfig.app.json`, `tsconfig.node.json` 추가 |
+| Vite | `index.html` entry → `/src/main.tsx`, `vite.config.js` → `vite.config.ts` |
+| 소스 | `src/main.jsx` → `main.tsx`, `src/App.jsx` → `App.tsx`, `App.css` 유지 |
+| ESLint | type-aware 규칙은 선택; 최소한 `.tsx`/`.ts` 확장자 기준 lint |
+| 엄격도 | `"strict": true`, `"noUncheckedIndexedAccess": true` 권장 |
+
+전환 완료 기준: `src/` 하위에 `.jsx`/`.js` 소스 파일 없음 (설정 파일 `vite.config.ts`, `eslint.config.js` 제외).
 
 ---
 
@@ -502,10 +537,14 @@ function createDefaultPreferences(catalog: MenuCatalog): UserMenuPreferences {
 ```
 custom-sidebar/
 ├── plan.md
+├── tsconfig.json
+├── tsconfig.app.json
+├── tsconfig.node.json
+├── vite.config.ts
 ├── src/
 │   ├── main.tsx
 │   ├── App.tsx
-│   ├── index.css
+│   ├── index.css              (다크 팔레트 CSS 변수 고정)
 │   ├── lib/
 │   │   ├── cn.ts
 │   │   └── menu/
@@ -590,14 +629,14 @@ interface MenuPreferencesContextValue {
 
 | 단계 | 작업                            | 산출물          |
 | ---- | ------------------------------- | --------------- |
-| 1    | TypeScript·Tailwind·Router 설정 | 빌드 환경       |
+| 1    | **JS→TS 일괄 전환** + Tailwind·Router | `tsconfig`, `main.tsx`, 다크 `index.css` |
 | 2    | `catalog.ts` + `iconMap.ts` + `types.ts` | 30개 메뉴·아이콘 상수 |
 | 3    | `resolve.ts` + 단위 테스트      | 병합 로직 검증  |
 | 4    | `storage.ts` + Context          | 영속화          |
 | 5    | `Sidebar` 읽기 전용 UI          | 네비게이션 동작 |
-| 6    | `SidebarCustomizeDrawer` + DnD  | 커스터마이징    |
+| 6    | `SidebarCustomizeDrawer` + DnD  | **드로어 단일** 커스터마이징 |
 | 7    | 플레이스홀더 페이지 30경로      | 라우팅 완성     |
-| 8    | 반응형·접근성·폴리싱            | QA              |
+| 8    | 반응형·접근성·폴리싱            | QA (다크 모드만) |
 
 ---
 
@@ -605,24 +644,28 @@ interface MenuPreferencesContextValue {
 
 ### 12.1 채택한 결정
 
-| 항목              | 결정           | 근거                                       |
-| ----------------- | -------------- | ------------------------------------------ |
-| 주제              | AI + 주식 복합 | 두 주제를 자연스럽게 통합 (AI 투자 플랫폼) |
-| 그룹 구조         | 6 × 5 고정     | 요구사항 명시                              |
-| 그룹 간 항목 이동 | 미지원 (v1)    | 복잡도 대비 가치 낮음                      |
-| 영속화            | localStorage   | 서버 없는 SPA에 적합                       |
-| 편집 UI           | 드로어 방식    | 접근성·모바일 대응                         |
-| 최소 표시 항목    | 1개            | 빈 네비게이션 방지                         |
-| 아이콘 라이브러리 | lucide-react   | React 생태계 표준, stroke 일관성           |
-| 메인 메뉴 아이콘  | 6개 고정 매핑  | §2.3 표 — 접힌 사이드바 탐색성             |
+| 항목              | 결정                    | 근거                                       |
+| ----------------- | ----------------------- | ------------------------------------------ |
+| 주제              | AI + 주식 복합          | 두 주제를 자연스럽게 통합 (AI 투자 플랫폼) |
+| 그룹 구조         | 6 × 5 고정              | 요구사항 명시                              |
+| 그룹 간 항목 이동 | 미지원 (v1)             | 복잡도 대비 가치 낮음                      |
+| 영속화            | localStorage            | 서버 없는 SPA에 적합                       |
+| 편집 UI           | **드로어만**            | 사이드바 하단 「메뉴 편집」→ 우측 드로어   |
+| 최소 표시 항목    | 1개                     | 빈 네비게이션 방지                         |
+| 아이콘 라이브러리 | lucide-react            | React 생태계 표준, stroke 일관성           |
+| 메인 메뉴 아이콘  | 6개 고정 매핑           | §2.3 표 — 접힌 사이드바 탐색성             |
+| **언어**          | **TypeScript 일괄 전환** | strict 타입, JSX 혼용 없음                 |
+| **테마**          | **다크 모드만**         | CSS 변수 고정, 테마 토글·라이트 제외       |
 
-### 12.2 구현 전 확인이 필요한 사항 (선택)
+### 12.2 확정된 구현 옵션 (2026-06-15)
 
-1. **JS → TS 전환**을 구현 시작 시 일괄 적용할지?
-2. 커스터마이징 진입점을 **드로어만** 둘지, `settings-sidebar` 페이지도 별도로 둘지?
-3. 다크 모드만 먼저 할지, 라이트 모드까지 1차에 포함할지?
+아래 3가지는 구현 전 검토 항목에서 **확정**되었다.
 
-> 위 항목은 설계 기본값으로 진행 가능하며, 구현 지시 시 답이 없으면 **TS 전환 + 드로어 단일 진입점 + 다크 기본**으로 진행한다.
+| # | 항목 | 확정 | 상세 |
+| - | ---- | ---- | ---- |
+| 1 | JS → TS | **일괄 적용** | [§7.1](#71-typescript-일괄-전환-확정) — `src/` 전체 `.tsx`/`.ts`, `allowJs` 없음 |
+| 2 | 커스터마이징 진입 | **드로어만** | [§3.3](#33-커스터마이징-ux-흐름) — `/settings/sidebar`는 플레이스홀더만 |
+| 3 | 테마 | **다크 모드만** | [§6.5](#65-비주얼-톤) — 라이트·토글·`settings-theme` 기능 없음 |
 
 ---
 
@@ -637,7 +680,10 @@ interface MenuPreferencesContextValue {
 - [ ] "기본값으로 초기화" 시 초기 6×5 구성으로 돌아간다.
 - [ ] 숨긴 메뉴 URL 직접 접근 시 페이지는 열리고, 사이드바에는 미표시된다.
 - [ ] 키보드만으로 메뉴 탐색·순서 변경이 가능하다 (WCAG 2.1 AA 목표).
+- [ ] 커스터마이징은 사이드바 「메뉴 편집」→ 드로어로만 가능하다 (별도 설정 페이지 없음).
+- [ ] UI는 다크 모드 팔레트만 적용되며, 테마 전환 UI가 없다.
+- [ ] `src/` 소스는 TypeScript(`.tsx`/`.ts`)만 사용한다.
 
 ---
 
-_문서 버전: 1.1 · 작성일: 2026-06-15 · 변경: §2.3 메뉴 아이콘(lucide-react) 추가_
+_문서 버전: 1.2 · 작성일: 2026-06-15 · 변경: TS 일괄 전환·드로어 단일·다크 모드만 확정_
