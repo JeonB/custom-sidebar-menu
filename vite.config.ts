@@ -10,6 +10,8 @@ export default defineConfig({
     tailwindcss(),
   ],
   test: {
-    environment: 'node',
+    environment: 'happy-dom',
+    setupFiles: ['./src/test/setup.ts'],
+    include: ['src/**/*.{test,spec}.{ts,tsx}'],
   },
 })
