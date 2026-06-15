@@ -72,6 +72,17 @@ describe('Sidebar integration', () => {
     expect(screen.getByText('준비 중')).toBeInTheDocument()
   })
 
+  it('highlights only the exact matching submenu on nested dashboard paths', async () => {
+    renderAppLayout('/dashboard/ai-brief')
+
+    const navigation = getNavigation()
+    const overview = within(navigation).getByRole('link', { name: '종합 현황' })
+    const aiBrief = within(navigation).getByRole('link', { name: 'AI 브리핑' })
+
+    expect(overview).not.toHaveAttribute('aria-current', 'page')
+    expect(aiBrief).toHaveAttribute('aria-current', 'page')
+  })
+
   it('hides a menu item after saving customize changes', async () => {
     const user = userEvent.setup()
     renderAppLayout()

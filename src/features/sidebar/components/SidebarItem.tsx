@@ -12,6 +12,7 @@ export function SidebarItem({ item, collapsed }: SidebarItemProps) {
   return (
     <NavLink
       to={item.path}
+      end
       title={collapsed ? item.label : undefined}
       className={({ isActive }) =>
         cn(
