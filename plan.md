@@ -28,8 +28,10 @@
 - 다국어(i18n) 지원
 - 메인 메뉴 그룹 수·그룹당 항목 수의 동적 추가/삭제 (카탈로그 30개 고정)
 - **라이트 모드·테마 전환 UI** (v1은 다크 모드만)
-- **커스터마이징 전용 설정 페이지** (v1은 드로어만)
+- **커스터마이징 전용 설정 페이지** (v1은 드로어만; v2 Phase A도 드로어 내 확장만 — [§14](#14-v2-로드맵--phase-a))
 - **JS/TS 혼용** (`allowJs` 점진 도입 없이 TypeScript 일괄 전환)
+
+> **v2 Phase A 범위 (본 문서 §14)**: 메뉴 검색·레이아웃 프리셋·JSON export/import는 **v1 비목표가 아니며**, v2 Phase A에서 드로어·`localStorage` 기반으로 구현한다. 서버 동기화·다국어·카탈로그 구조 변경은 여전히 비목표이다.
 
 ---
 
@@ -686,4 +688,375 @@ interface MenuPreferencesContextValue {
 
 ---
 
-_문서 버전: 1.2 · 작성일: 2026-06-15 · 변경: TS 일괄 전환·드로어 단일·다크 모드만 확정_
+## 14. v2 로드맵 — Phase A
+
+> **범위**: 검색 + 레이아웃 프리셋 + JSON export/import (예상 1~2일)  
+> **전제**: v1 구현 완료 상태 — 드로어 단일 편집, `UserMenuPreferences` v1, `custom-sidebar:menu-preferences` 키  
+> **비범위**: Phase B 이후(접힌 사이드바 글로벌 검색, 서버 동기화, 그룹 간 이동 등)는 [§14.8](#148-phase-a-비범위-out-of-scope) 참고
+
+### 14.1 개요
+
+Phase A는 **커스터마이징 드로어** 안에서 30개 메뉴를 더 빠르게 찾고, 역할별 레이아웃을 한 번에 적용하고, 설정을 파일로 백업·복원하는 기능을 추가한다. 사이드바 본체(네비게이션) 동작은 v1과 동일하며, 영속화는 여전히 `localStorage`만 사용한다.
+
+```mermaid
+flowchart TB
+  subgraph drawer [SidebarCustomizeDrawer v2]
+    S[메뉴 검색 A1]
+  P[프리셋 선택 A2]
+    E[보내기/가져오기 A3]
+    L[기존 DnD·표시/숨김·저장]
+  end
+  S --> L
+  P -->|확인 후 draft 덮어쓰기| L
+  E -->|import replace 확인| L
+  L -->|저장| LS[(localStorage)]
+  E -->|export| FILE[menu-preferences.json]
+```
+
+| 기능 | ID | 한 줄 요약 |
+| ---- | -- | ---------- |
+| 메뉴 검색 | A1 | 드로어 내 30개 항목 클라이언트 필터 + 키보드 탐색 |
+| 레이아웃 프리셋 | A2 | AI 주식 테마 4종 스냅샷을 확인 후 draft에 적용 |
+| JSON export/import | A3 | `UserMenuPreferences` 백업·복원 (replace + 검증) |
+
+---
+
+### 14.2 A1 — 메뉴 검색 (Search)
+
+#### 14.2.1 배치 결정: **드로어 전용**
+
+| 위치 | 채택 | 근거 |
+| ---- | ---- | ---- |
+| **커스터마이징 드로어** | ✅ | 30개 항목·6개 아코디언에서 표시/숨김·순서 편집 시 검색 수요가 가장 큼. 입력 필드·결과 목록·키보드 탐색을 넣을 공간이 충분함 ([§3.3](#33-커스터마이징-ux-흐름)) |
+| **접힌 사이드바 (64px)** | ❌ | 아이콘만 표시되는 네비게이션 영역. 검색 UI·라벨 미리보기 불가, 편집 기능과도 무관 |
+| **펼친 사이드바 (240px)** | ❌ (Phase A) | v1 네비게이션 전용 유지. 글로벌 메뉴 점프 검색은 항목 수 대비 우선순위 낮음 — Phase B+ 검토 |
+
+#### 14.2.2 UX
+
+| 요소 | 스펙 |
+| ---- | ---- |
+| 진입 | 드로어 헤더 바로 아래 **고정 검색 입력** (`placeholder="메뉴 검색…"`) |
+| 필터 대상 | **표시 중**·**숨김** 리스트 모두 — 검색어가 있으면 탭/아코디언 구분을 유지하되 **매칭 행만** 렌더 |
+| 매칭 없음 | `"검색 결과 없음"` + 검색어 초기화 링크 |
+| 검색 중 DnD | 검색어 **비어 있을 때만** 드래그 핸들 활성. 검색 중에는 순서 변경 불가(혼란 방지) — 토글/표시 변경은 허용 |
+| 하이라이트 | 매칭 부분은 `<mark>` 또는 `text-primary`로 강조 (대소문자 무시) |
+| 초기화 | 입력 `×` 버튼, `Escape`(포커스가 입력에 있을 때), 드로어 닫을 때 검색어 리셋 |
+
+**키보드 탐색**
+
+| 키 | 동작 |
+| -- | ---- |
+| `Tab` | 검색 입력 → 결과 목록 → 기존 드로어 포커스 순서 |
+| `↓` / `↑` | 검색 입력에 포커스 시 첫/마지막 매칭 행으로 이동; 목록 내 행 간 이동 |
+| `Enter` | 포커스된 행의 **표시/숨김 토글** (편집 맥락에 맞는 1차 액션) |
+| `Escape` | 검색어 비우기 → 포커스 유지 |
+
+#### 14.2.3 데이터·필터 로직
+
+클라이언트 전용. 서버 요청 없음.
+
+```ts
+// lib/menu/search.ts
+interface MenuSearchableFields {
+  itemLabel: string;
+  itemPath: string;
+  itemDescription?: string;
+  groupLabel: string;
+}
+
+function filterMenuItemsForSearch(
+  catalog: MenuCatalog,
+  draft: UserMenuPreferences,
+  query: string
+): MenuItemId[]; // 매칭 id 목록 (draft 순서 유지)
+```
+
+| 필드 | 가중치 / 비고 |
+| ---- | ------------- |
+| `item.label` | 1순위 |
+| `item.path` | 2순위 (`/trading` 등 경로 검색) |
+| `group.label` | 3순위 (`트레이딩` → 해당 그룹 항목 매칭) |
+| `item.description` | 4순위 (카탈로그에 있을 때만) |
+
+- 정규화: `query.trim()`, 연속 공백 축소, **대소문자 무시** (한글은 그대로 `includes`)
+- 빈 쿼리: 필터 미적용, v1과 동일 전체 목록
+
+#### 14.2.4 엣지 케이스·접근성
+
+| 케이스 | 처리 |
+| ------ | ---- |
+| 1글자 검색 | 허용 (한글 1자도 매칭) |
+| 특수문자만 입력 | 매칭 없음 UI |
+| 모든 항목 숨김 상태에서 검색 | 숨김 섹션 매칭 행 표시, 토글로 다시 표시 가능 |
+| 스크린 리더 | `role="search"`, 입력 `aria-label="메뉴 검색"`, 결과 영역 `aria-live="polite"` (매칭 수 변경 시 `"N개 결과"`) |
+| 포커스 트랩 | 기존 드로어 트랩 유지; 검색은 트랩 **내부** 첫 포커스 가능 요소 |
+
+---
+
+### 14.3 A2 — 레이아웃 프리셋 (Presets)
+
+#### 14.3.1 개념
+
+**프리셋** = 카탈로그 기준으로 정의된 `UserMenuPreferences` 호환 **스냅샷** (`groupOrder`, `itemOrderByGroup`, `hiddenItemIds`). 코드 상수로 배포하며 서버·사용자 정의 프리셋 저장은 Phase A에서 하지 않는다.
+
+```ts
+interface MenuPreset {
+  id: string; // e.g. 'preset-trader'
+  name: string; // UI 표시명
+  description: string; // 드로어 서브텍스트
+  preferences: Omit<UserMenuPreferences, "updatedAt">; // version: 1 고정
+}
+```
+
+#### 14.3.2 AI 주식 테마 프리셋 4종
+
+| ID | 표시명 | 설명 | 그룹 순서 (앞 → 뒤) |
+| -- | ------ | ---- | ------------------- |
+| `preset-default` | 기본 | v1 초기값과 동일 — 전체 30개 표시, 카탈로그 기본 순서 | dashboard → market → ai → trading → portfolio → settings |
+| `preset-trader` | 트레이더용 | 실시간 시세·주문·관심종목 중심, AI·설정 부가 메뉴 축소 | trading → dashboard → market → portfolio → ai → settings |
+| `preset-ai-analyst` | AI 분석용 | AI 도구·시장 분석·리포트 중심, 주문·모의투자 축소 | ai → market → dashboard → portfolio → trading → settings |
+| `preset-minimal` | 최소 | 핵심 8개만 표시, 나머지 숨김 | dashboard → trading → portfolio → settings |
+
+**`preset-trader` — 숨김 (`hiddenItemIds`)**
+
+`ai-report`, `ai-assistant`, `market-news`, `portfolio-tax`, `portfolio-dividend`, `portfolio-rebalance`, `settings-theme`, `settings-api`, `trading-paper`, `dashboard-indices`
+
+**`preset-ai-analyst` — 숨김**
+
+`trading-order`, `trading-history`, `trading-paper`, `portfolio-tax`, `settings-api`, `settings-theme`, `dashboard-alerts`, `market-domestic`
+
+**`preset-minimal` — 표시만 유지 (8개)**
+
+| 항목 ID | 라벨 |
+| ------- | ---- |
+| `dashboard-overview` | 종합 현황 |
+| `dashboard-realtime` | 실시간 시세 |
+| `trading-watchlist` | 관심 종목 |
+| `trading-order` | 주문하기 |
+| `portfolio-holdings` | 보유 종목 |
+| `ai-recommend` | AI 종목 추천 |
+| `market-technical` | 기술적 분석 |
+| `settings-account` | 계정 설정 |
+
+→ 위 8개 외 **22개**는 `hiddenItemIds`에 포함. `itemOrderByGroup`은 각 그룹에서 표시 항목을 카탈로그 기본 순서 앞쪽에 두고, 숨김 항목은 기본 순서 유지(복원 시 일관성).
+
+**`preset-default`**: `createDefaultPreferences(catalog)`와 동일 스냅샷 — `hiddenItemIds: []`.
+
+#### 14.3.3 UX
+
+| 동작 | 스펙 |
+| ---- | ---- |
+| UI 위치 | 드로어 상단 툴바 — 검색(A1) 아래 **「레이아웃」** 드롭다운 또는 가로 칩 4개 |
+| 선택 시 | **즉시 적용하지 않음** — 확인 모달: `"「{프리셋명}」 레이아웃을 적용할까요? 현재 편집 중인 변경 사항이 덮어씌워집니다."` |
+| 확인 | `draft`를 프리셋 `preferences`로 **replace** + `updatedAt`은 저장 시점까지 draft에 반영하지 않음(기존 draft 패턴) |
+| 취소 | 모달 닫기, draft 유지 |
+| 미리보기 | 확인 전 드로어에 프리셋 **설명**만 표시; 적용 후에는 기존처럼 `resolve(draft)` 실시간 미리보기 |
+
+**「기본값으로 초기화」와의 관계**
+
+| 항목 | 기본값 초기화 | 프리셋 |
+| ---- | ------------- | ------ |
+| 데이터 | `createDefaultPreferences(catalog)` | `preset-default`와 **동일** |
+| UX | 하단 버튼, 확인 없이 즉시 draft 리셋 (v1 유지) | 「기본」 프리셋 = 동일 결과이나 **확인 모달** 경유 |
+| 권장 | v2에서도 하단 **「기본값으로 초기화」** 유지 (빠른 복구) | 역할별 레이아웃은 프리셋 칩/드롭다운 사용 |
+
+> 구현 시 `preset-default` 적용 로직과 `resetToDefault()`는 동일한 `createDefaultPreferences`를 호출하도록 **단일 소스** 유지.
+
+#### 14.3.4 비목표 (A2)
+
+- 사용자 정의 프리셋 저장
+- 프리셋 서버 배포·동기화
+- 프리셋 JSON에 아이콘·라벨 포함 (preferences 스냅샷만)
+
+---
+
+### 14.4 A3 — JSON export / import
+
+#### 14.4.1 Export
+
+| 방식 | 스펙 |
+| ---- | ---- |
+| **파일 다운로드** | 버튼 「JSON보내기」→ `menu-preferences.json` (`Content-Disposition` 또는 `<a download>`) |
+| **클립보드** | 버튼 「클립보드에 복사」→ `JSON.stringify(preferences, null, 2)` |
+| 대상 데이터 | **저장된** `preferences` (draft 아님). 드로어에 미저장 변경이 있으면 토스트: `"저장 후보내기를 권장합니다"` —보내기는 계속 가능(마지막 저장본) |
+| 파일 메타 | 루트에 선택적 `_exportMeta` **넣지 않음** — 순수 `UserMenuPreferences`만 (import 파싱 단순화) |
+
+#### 14.4.2 Import
+
+| 단계 | 스펙 |
+| ---- | ---- |
+| 진입 | 드로어 하단 또는 「데이터」섹션 — 「JSON 가져오기」 |
+| 입력 | `<input type="file" accept="application/json,.json">` |
+| 파싱 | `JSON.parse` → 스키마 검증 → 카탈로그 id 검증 |
+| 적용 전략 | **Replace (전체 교체)** 권장 — 확인 모달 후 `draft` 및 `preferences` 모두 교체, `save()`로 localStorage 반영 |
+| Merge | Phase A **미지원** (부분 병합·충돌 UI 복잡도 회피) |
+
+**검증 규칙** (`lib/menu/importPreferences.ts`)
+
+| 검사 | 실패 시 |
+| ---- | ------- |
+| 파일 크기 ≤ **32KB** | `"파일이 너무 큽니다"` |
+| 최상위가 plain object | `"올바른 JSON 형식이 아닙니다"` |
+| `version === 1` | `"지원하지 않는 버전입니다"` (향후 v2 스키마는 마이그레이션 함수에서 처리) |
+| `groupOrder` 배열, 모든 id ∈ 카탈로그 그룹 | 오류 목록 표시 |
+| `itemOrderByGroup` 각 그룹 키·항목 id 유효 | unknown id는 **제거** + 경고 `"알 수 없는 메뉴 N개 무시됨"` |
+| `hiddenItemIds` 항목 id 유효 | unknown id 제거 + 경고 |
+| 최소 1개 visible 항목 | 실패 — `"최소 1개 메뉴는 표시되어야 합니다"` |
+| `updatedAt` | 없으면 import 시점 ISO 문자열로 설정 |
+
+```ts
+type ImportPreferencesResult =
+  | { ok: true; preferences: UserMenuPreferences; warnings: string[] }
+  | { ok: false; errors: string[] };
+```
+
+#### 14.4.3 보안
+
+| 위험 | 대응 |
+| ---- | ---- |
+| 임의 코드 실행 | `JSON.parse`만 사용 — **`eval`·`Function`·동적 import 금지** |
+| 프로토타입 오염 | `structuredClone` 또는 known-key만 복사하는 **화이트리스트 파서** |
+| XSS (파일명) | 다운로드 파일명 고정 `menu-preferences.json`, 사용자 파일명은 UI에 이스케이프만 |
+| DoS (대용량) | 32KB 상한, 배열 길이 상한 (그룹 ≤10, 항목 ≤50) |
+
+#### 14.4.4 localStorage
+
+| 항목 | Phase A 결정 |
+| ---- | ------------ |
+| 키 | `custom-sidebar:menu-preferences` **변경 없음** |
+| 마이그레이션 | import/export 모두 `version: 1` — [§4.4](#44-localstorage-키) 마이그레이션 정책 유지 |
+| Export 후 import | 동일 브라우저·다른 브라우저 간 설정 이전 가능 |
+
+---
+
+### 14.5 데이터 모델 변경 (Phase A)
+
+`UserMenuPreferences` **스키마 변경 없음** (`version: 1` 유지). 신규 타입만 추가.
+
+```ts
+// lib/menu/types.ts (추가)
+
+interface MenuPreset {
+  id: string;
+  name: string;
+  description: string;
+  preferences: Omit<UserMenuPreferences, "updatedAt">;
+}
+
+type ImportPreferencesResult =
+  | { ok: true; preferences: UserMenuPreferences; warnings: string[] }
+  | { ok: false; errors: string[] };
+
+interface MenuSearchState {
+  query: string;
+  matchedItemIds: MenuItemId[] | null; // null = 필터 미적용
+}
+```
+
+| 타입 | 용도 |
+| ---- | ---- |
+| `MenuPreset` | `lib/menu/presets.ts` 상수 |
+| `ImportPreferencesResult` | import 검증 반환 |
+| `MenuSearchState` | 드로어 로컬 state (Context에 넣지 않음) |
+
+---
+
+### 14.6 신규 파일·컴포넌트
+
+```
+src/
+├── lib/menu/
+│   ├── search.ts                 # filterMenuItemsForSearch
+│   ├── search.test.ts
+│   ├── presets.ts                # MENU_PRESETS 4종
+│   ├── presets.test.ts           # 스냅샷·최소 1 visible 검증
+│   ├── importPreferences.ts      # 검증·sanitize
+│   ├── importPreferences.test.ts
+│   └── exportPreferences.ts      # download + clipboard 헬퍼
+└── features/sidebar/components/
+    ├── MenuSearchInput.tsx       # A1 검색 입력 + 결과 라이브
+    ├── PresetPicker.tsx          # A2 칩/드롭다운 + 확인 모달
+    ├── PreferencesDataPanel.tsx  # A3 export/import 버튼 묶음
+    └── ConfirmDialog.tsx         # 프리셋·import 공용 확인 (없으면 신규)
+```
+
+`SidebarCustomizeDrawer.tsx`는 위 컴포넌트를 조합만 하고, 필터·검증 로직은 `lib/menu/`에 둔다 ([§5.1](#51-레이어-구조) 원칙 유지).
+
+---
+
+### 14.7 API / Context 확장
+
+[§9](#9-api-훅--컨텍스트-계약) `MenuPreferencesActions`에 추가:
+
+```ts
+interface MenuPreferencesActions {
+  // ... v1 actions
+  applyPreset: (presetId: string) => void; // 확인 모달 후 draft replace
+  importPreferences: (file: File) => Promise<ImportPreferencesResult>;
+  exportPreferencesToFile: () => void;
+  exportPreferencesToClipboard: () => Promise<void>;
+}
+```
+
+| 액션 | 동작 |
+| ---- | ---- |
+| `applyPreset` | `presets.ts`에서 id 조회 → 확인 UI는 컴포넌트 → `draft = clone(preset.preferences)` + `updatedAt` 미설정 |
+| `importPreferences` | 검증 → 성공 시 확인 모달 → `draft`+`preferences` replace → `save()` |
+| `exportPreferencesToFile` | 현재 `preferences` 다운로드 |
+| `exportPreferencesToClipboard` | `navigator.clipboard.writeText`; 실패 시 토스트 |
+
+검색 state는 **드로어 로컬** (`useState`) — Context 오염 방지.
+
+---
+
+### 14.8 Phase A 비범위 (Out of Scope)
+
+다음은 Phase A에 **포함하지 않는다** (향후 Phase B+).
+
+| 항목 | 사유 |
+| ---- | ---- |
+| 펼친/접힌 사이드바 글로벌 네비 검색 (⌘K) | A1은 드로어 전용으로 범위 한정 |
+| 사용자 정의 프리셋 CRUD | localStorage·UI 복잡도 |
+| Import merge / 부분 적용 | Replace + 확인으로 단순화 |
+| 서버 동기화·계정별 설정 | v1 비목표 유지 |
+| 프리셋·설정 클라우드 공유 URL | 보안·인프라 없음 |
+| `UserMenuPreferences` v2 스키마 | Phase A는 v1 유지 |
+| 그룹 간 항목 이동 | [§3.2](#32-사용자가-할-수-없는-것-의도적-제한) |
+| 라이트 모드·테마 전환 | v1 비목표 유지 |
+| 다국어 검색 (로케일별 동의어) | i18n 비목표 |
+| 설정 페이지 (`/settings/sidebar`) | 드로어 단일 유지 |
+
+---
+
+### 14.9 Phase A 성공 기준 (Acceptance Criteria)
+
+- [ ] 드로어에서 검색어로 30개 메뉴를 라벨·경로·그룹명 기준 필터할 수 있다.
+- [ ] 검색 중 표시/숨김 토글은 가능하고, 검색어가 있을 때 DnD는 비활성화된다.
+- [ ] 검색 입력·결과에 키보드(`↑`/`↓`/`Enter`/`Escape`)로 조작할 수 있다.
+- [ ] 4종 프리셋(기본·트레이더용·AI 분석용·최소)을 선택하면 확인 후 draft에 반영된다.
+- [ ] 「기본」 프리셋과 「기본값으로 초기화」는 동일한 카탈로그 초기 상태를 만든다.
+- [ ] JSON보내기로 `menu-preferences.json` 다운로드 및 클립보드 복사가 가능하다.
+- [ ] JSON 가져오기 시 스키마·버전·unknown id를 검증하고, 확인 후 설정이 **전체 교체**된다.
+- [ ] import 후에도 최소 1개 메뉴가 표시 상태를 유지한다.
+- [ ] 악의적 대용량·잘못된 JSON이 코드 실행 없이 거부된다.
+- [ ] `custom-sidebar:menu-preferences` 키와 `version: 1` 스키마가 유지된다.
+- [ ] v1 기능(드래그 정렬·저장·취소·localStorage 영속화)이 회귀하지 않는다.
+
+---
+
+### 14.10 Phase A 구현 단계
+
+| 단계 | 작업 | 산출물 |
+| ---- | ---- | ------ |
+| A-1 | `search.ts` + 단위 테스트 | 필터 함수 |
+| A-2 | `MenuSearchInput` + 드로어 통합 | A1 UX, DnD 조건부 비활성 |
+| A-3 | `presets.ts` 4종 + 테스트 | `MenuPreset` 스냅샷 |
+| A-4 | `PresetPicker` + 확인 모달 | A2 UX |
+| A-5 | `exportPreferences.ts` | 다운로드·클립보드 |
+| A-6 | `importPreferences.ts` + 테스트 | 검증·sanitize |
+| A-7 | `PreferencesDataPanel` + Context 액션 | A3 UX |
+| A-8 | 접근성·회귀 QA | §14.9 체크리스트 |
+
+---
+
+_문서 버전: 1.3 · 작성일: 2026-06-29 · 변경: v2 Phase A(검색·프리셋·JSON export/import) 상세 설계 추가 · §1.2 v2 범위 교차 참조_
