@@ -94,4 +94,27 @@ describe('menuPreferencesReducer', () => {
     expect(next.draft.hiddenItemIds).toEqual([])
     expect(next.draft.groupOrder).toHaveLength(6)
   })
+
+  it('applies preset preferences to draft without changing updatedAt', () => {
+    const preferences = createDefaultPreferences()
+    const state = {
+      ...createInitialMenuPreferencesState(preferences),
+      isCustomizeOpen: true,
+    }
+    const originalUpdatedAt = state.draft.updatedAt
+
+    const next = menuPreferencesReducer(state, {
+      type: 'APPLY_PRESET',
+      preferences: {
+        version: 1,
+        groupOrder: ['trading', 'dashboard', 'market', 'ai', 'portfolio', 'settings'],
+        itemOrderByGroup: preferences.itemOrderByGroup,
+        hiddenItemIds: ['trading-paper'],
+      },
+    })
+
+    expect(next.draft.groupOrder[0]).toBe('trading')
+    expect(next.draft.hiddenItemIds).toEqual(['trading-paper'])
+    expect(next.draft.updatedAt).toBe(originalUpdatedAt)
+  })
 })

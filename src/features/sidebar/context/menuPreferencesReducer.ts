@@ -24,6 +24,7 @@ export type MenuPreferencesAction =
   | { type: 'SAVE_SUCCESS'; preferences: UserMenuPreferences }
   | { type: 'SAVE_FAILURE' }
   | { type: 'CLEAR_TOAST' }
+  | { type: 'SHOW_TOAST'; message: string }
   | {
       type: 'REORDER_GROUPS'
       activeId: MenuGroupId
@@ -37,6 +38,8 @@ export type MenuPreferencesAction =
     }
   | { type: 'TOGGLE_ITEM_VISIBILITY'; itemId: MenuItemId }
   | { type: 'RESET_DRAFT' }
+  | { type: 'APPLY_PRESET'; preferences: Omit<UserMenuPreferences, 'updatedAt'> }
+  | { type: 'IMPORT_PREFERENCES'; preferences: UserMenuPreferences }
 
 export function createInitialMenuPreferencesState(
   preferences: UserMenuPreferences,
@@ -85,6 +88,8 @@ export function menuPreferencesReducer(
       }
     case 'CLEAR_TOAST':
       return { ...state, toastMessage: null }
+    case 'SHOW_TOAST':
+      return { ...state, toastMessage: action.message }
     case 'REORDER_GROUPS': {
       const nextDraft = clonePreferences(state.draft)
       nextDraft.groupOrder = reorderArray(
@@ -129,6 +134,25 @@ export function menuPreferencesReducer(
       return {
         ...state,
         draft: createDefaultPreferences(),
+        toastMessage: null,
+      }
+    case 'APPLY_PRESET': {
+      const nextDraft = clonePreferences({
+        ...action.preferences,
+        updatedAt: state.draft.updatedAt,
+      })
+      return {
+        ...state,
+        draft: nextDraft,
+        toastMessage: null,
+      }
+    }
+    case 'IMPORT_PREFERENCES':
+      return {
+        ...state,
+        preferences: action.preferences,
+        draft: clonePreferences(action.preferences),
+        isCustomizeOpen: false,
         toastMessage: null,
       }
     default: {

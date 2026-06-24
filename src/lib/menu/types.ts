@@ -77,3 +77,19 @@ export interface ResolvedSidebarGroup {
 export interface ResolvedSidebar {
   groups: ResolvedSidebarGroup[]
 }
+
+export interface MenuPreset {
+  id: string
+  name: string
+  description: string
+  preferences: Omit<UserMenuPreferences, 'updatedAt'>
+}
+
+export type ImportPreferencesResult =
+  | { ok: true; preferences: UserMenuPreferences; warnings: string[] }
+  | { ok: false; errors: string[] }
+
+export interface MenuSearchState {
+  query: string
+  matchedItemIds: MenuItemId[] | null
+}

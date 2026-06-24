@@ -156,6 +156,72 @@ describe('Sidebar integration', () => {
     expect(within(navigation).getAllByRole('link')).toHaveLength(30)
   })
 
+  it('filters menus in customize drawer search', async () => {
+    const user = userEvent.setup()
+    renderAppLayout()
+
+    await user.click(getFooterEditButton())
+    const drawer = screen.getByRole('dialog', { name: /메뉴 편집/ })
+
+    const searchInput = within(drawer).getByRole('searchbox', { name: '메뉴 검색' })
+    await user.type(searchInput, '주문하기')
+
+    expect(within(drawer).getByText('1개 결과')).toBeInTheDocument()
+    expect(within(drawer).getByText('주문하기')).toBeInTheDocument()
+    expect(within(drawer).queryByText('종합 현황')).not.toBeInTheDocument()
+  })
+
+  it('applies trader preset after confirmation', async () => {
+    const user = userEvent.setup()
+    renderAppLayout()
+
+    await user.click(getFooterEditButton())
+    const drawer = screen.getByRole('dialog', { name: /메뉴 편집/ })
+
+    await user.click(within(drawer).getByRole('button', { name: '트레이더용' }))
+    await user.click(screen.getByRole('button', { name: '적용' }))
+
+    expect(
+      within(drawer).queryByRole('button', { name: '모의 투자 숨김' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('imports preferences from json file', async () => {
+    const user = userEvent.setup()
+    const imported = {
+      version: 1,
+      groupOrder: MENU_CATALOG.groups.map((group) => group.id),
+      itemOrderByGroup: Object.fromEntries(
+        MENU_CATALOG.groups.map((group) => [group.id, [...group.itemIds]]),
+      ),
+      hiddenItemIds: ['dashboard-realtime'],
+      updatedAt: '2026-06-20T00:00:00.000Z',
+    }
+
+    renderAppLayout()
+
+    await user.click(getFooterEditButton())
+    const drawer = screen.getByRole('dialog', { name: /메뉴 편집/ })
+
+    const fileInput = drawer.querySelector('input[type="file"]')
+    expect(fileInput).not.toBeNull()
+
+    const file = new File([JSON.stringify(imported)], 'menu-preferences.json', {
+      type: 'application/json',
+    })
+    await user.upload(fileInput as HTMLInputElement, file)
+
+    await user.click(screen.getByRole('button', { name: '가져오기' }))
+
+    const navigation = getNavigation()
+    expect(
+      within(navigation).queryByRole('link', { name: '실시간 시세' }),
+    ).not.toBeInTheDocument()
+    expect(localStorage.getItem(MENU_PREFERENCES_STORAGE_KEY)).toContain(
+      'dashboard-realtime',
+    )
+  })
+
   it('keeps hidden menu routes accessible via direct navigation', async () => {
     localStorage.setItem(
       MENU_PREFERENCES_STORAGE_KEY,

@@ -1,11 +1,5 @@
 import { MENU_CATALOG } from './catalog'
-import type {
-  MenuCatalog,
-  MenuGroupId,
-  MenuItemId,
-  ResolvedSidebar,
-  UserMenuPreferences,
-} from './types'
+import type { MenuCatalog, MenuGroupId, MenuItemId, ResolvedSidebar, UserMenuPreferences } from './types'
 
 export function createDefaultPreferences(
   catalog: MenuCatalog = MENU_CATALOG,
@@ -103,4 +97,36 @@ export function reorderArray<T>(items: T[], activeId: T, overId: T): T[] {
   }
   next.splice(newIndex, 0, removed)
   return next
+}
+
+export function preferencesContentEqual(
+  left: UserMenuPreferences,
+  right: UserMenuPreferences,
+): boolean {
+  if (left.version !== right.version) {
+    return false
+  }
+
+  if (
+    left.groupOrder.length !== right.groupOrder.length ||
+    !left.groupOrder.every((groupId, index) => groupId === right.groupOrder[index])
+  ) {
+    return false
+  }
+
+  if (
+    left.hiddenItemIds.length !== right.hiddenItemIds.length ||
+    !left.hiddenItemIds.every((itemId) => right.hiddenItemIds.includes(itemId))
+  ) {
+    return false
+  }
+
+  return MENU_CATALOG.groups.every((group) => {
+    const leftOrder = left.itemOrderByGroup[group.id]
+    const rightOrder = right.itemOrderByGroup[group.id]
+    if (!leftOrder || !rightOrder || leftOrder.length !== rightOrder.length) {
+      return false
+    }
+    return leftOrder.every((itemId, index) => itemId === rightOrder[index])
+  })
 }

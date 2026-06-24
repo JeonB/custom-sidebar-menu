@@ -1,4 +1,4 @@
-import type { MenuCatalog, MenuGroupId, MenuItemId, ResolvedSidebar, UserMenuPreferences } from '../../../lib/menu/types'
+import type { MenuCatalog, MenuGroupId, MenuItemId, ImportPreferencesResult, ResolvedSidebar, UserMenuPreferences } from '../../../lib/menu/types'
 
 export interface MenuPreferencesActions {
   reorderGroups: (activeId: MenuGroupId, overId: MenuGroupId) => void
@@ -12,6 +12,11 @@ export interface MenuPreferencesActions {
   save: () => void
   cancel: () => void
   clearToast: () => void
+  applyPreset: (presetId: string) => void
+  importPreferences: (file: File) => Promise<ImportPreferencesResult>
+  confirmImportPreferences: (preferences: UserMenuPreferences) => void
+  exportPreferencesToFile: () => void
+  exportPreferencesToClipboard: () => Promise<void>
 }
 
 export interface MenuPreferencesContextValue {
@@ -22,6 +27,7 @@ export interface MenuPreferencesContextValue {
   draftResolved: ResolvedSidebar
   isCustomizeOpen: boolean
   toastMessage: string | null
+  hasUnsavedDraftChanges: boolean
   openCustomize: () => void
   closeCustomize: () => void
   actions: MenuPreferencesActions
